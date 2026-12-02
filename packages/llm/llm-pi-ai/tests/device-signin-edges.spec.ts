@@ -38,8 +38,8 @@ async function setup(answers: Answer[], options: { store?: boolean; realSleep?: 
   const sleeps: number[] = []
   const calls: string[] = []
   const queue = [...answers]
-  const fetchStub = (input: string): Promise<Response> => {
-    calls.push(input)
+  const fetchStub = (input: string | URL | Request): Promise<Response> => {
+    calls.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     options.onFetch?.()
     const next = queue.shift()
     if (next === undefined) return Promise.reject(new Error('unscripted request'))

@@ -130,7 +130,12 @@ export function originOf(baseURL: string | undefined): string | undefined {
   return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined
 }
 
-/** Whether a route can offer browser sign-in at all. */
+/**
+ * Whether a route can offer browser sign-in at all.
+ * @param provider - route key; it must be usable as a credential key segment.
+ * @param baseURL - the route's configured endpoint.
+ * @returns true when the route has a valid key and an http(s) origin to sign in to.
+ */
 export function offersDeviceSignIn(provider: string, baseURL: string | undefined): boolean {
   return isCredentialKeySegment(provider) && originOf(baseURL) !== undefined
 }

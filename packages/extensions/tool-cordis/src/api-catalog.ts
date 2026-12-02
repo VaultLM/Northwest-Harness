@@ -595,6 +595,41 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'authorizationController',
+    summary: 'Host service backing the generated `ctx.remote.authorization` namespace.',
+    description: 'Host service backing the generated `ctx.remote.authorization` namespace.',
+    methods: [
+      {
+        signature: '@Remote async status(key: string): Promise<AuthorizationStatusValue>',
+        description: 'Read one key\'s state.',
+        parameters: [{ name: 'key', description: 'credential record key, `<scope>/<id>`.' }],
+        returns: 'availability, whether a record is stored, and the latest attempt\'s notice or outcome.',
+        throws: ['RemoteError when the key is malformed.'],
+      },
+      {
+        signature: '@Remote async begin(key: string): Promise<AuthorizationStatusValue>',
+        description: 'Start an attempt in the background and answer once the flow has told the human what to do (or ended). Starting while an attempt runs answers with that attempt\'s state instead of starting a second one.',
+        parameters: [{ name: 'key', description: 'credential record key to authorize.' }],
+        returns: 'the state after the first instruction, the end, or a bounded wait.',
+        throws: ['RemoteError when the key is malformed or no flow is registered for it.'],
+      },
+      {
+        signature: '@Remote async cancel(key: string): Promise<AuthorizationStatusValue>',
+        description: 'Withdraw the running attempt, if any.',
+        parameters: [{ name: 'key', description: 'credential record key.' }],
+        returns: 'the state after withdrawal was requested.',
+        throws: ['RemoteError when the key is malformed.'],
+      },
+      {
+        signature: '@Remote async signOut(key: string): Promise<AuthorizationStatusValue>',
+        description: 'Remove the stored record of a key that has a registered flow.',
+        parameters: [{ name: 'key', description: 'credential record key.' }],
+        returns: 'the state after removal.',
+        throws: ['RemoteError when the key is malformed, has no flow, or no credential provider is mounted.'],
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -4181,8 +4216,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AuthorizationNotice {\n    message: string;\n    url?: string;\n    code?: string;\n}',
   },
   {
-    name: 'AuthorizationOutcome',
-    declaration: 'export interface AuthorizationOutcome {\n    status: AuthorizationStatus;\n}',
+    name: 'AuthorizationNoticeValue',
+    declaration: 'export interface AuthorizationNoticeValue {\n    readonly message: string;\n    readonly url?: string;\n    readonly code?: string;\n}',
   },
   {
     name: 'AuthorizationPrompt',
@@ -4207,6 +4242,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AuthorizationStatus',
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
+  },
+  {
+    name: 'AuthorizationStatusValue',
+    declaration: 'export interface AuthorizationStatusValue {\n    readonly available: boolean;\n    readonly label?: string;\n    readonly signedIn: boolean;\n    readonly inFlight: boolean;\n    readonly notice?: AuthorizationNoticeValue;\n    readonly outcome?: \'authorized\' | \'cancelled\' | \'failed\';\n    readonly error?: string;\n}',
   },
   {
     name: 'BackendRegistry',
