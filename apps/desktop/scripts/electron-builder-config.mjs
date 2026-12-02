@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { valid } from 'semver'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +27,23 @@ import {
   verifyMacOSAppUpdateConfig,
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
+
+/**
+ * Visual C++ runtime libraries that the Electron app's native modules import. A clean Windows install
+ * does not include them, so they ship next to the executable instead of requiring the redistributable.
+ */
+const WINDOWS_RUNTIME_LIBRARIES = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll']
+
+/** Copy rules for the Windows runtime libraries; fails when the build machine lacks one. */
+export function resolveWindowsRuntimeExtraFiles(platform, hostPlatform = process.platform, systemRoot = process.env.SystemRoot ?? 'C:\Windows') {
+  if (platform !== 'win32' || hostPlatform !== 'win32') return []
+  const system32 = join(systemRoot, 'System32')
+  return WINDOWS_RUNTIME_LIBRARIES.map(name => {
+    const from = join(system32, name)
+    if (!existsSync(from)) throw new Error(`Cannot bundle ${name}: ${from} does not exist. Install the Visual C++ 2015-2022 x64 redistributable on the build machine.`)
+    return { from, to: '.' }
+  })
+}
 
 /**
  * Create electron-builder configuration from one release environment.
@@ -133,6 +151,7 @@ export function createElectronBuilderConfig(
       '**/spawn-helper',
       '**/@vscode/ripgrep/bin/rg',
     ],
+    extraFiles: resolveWindowsRuntimeExtraFiles(resolvedPlatform),
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
       { from: fileURLToPath(new URL('../resources/vaultai-defaults.patch.yml', import.meta.url)), to: 'vaultai-defaults.patch.yml' },
