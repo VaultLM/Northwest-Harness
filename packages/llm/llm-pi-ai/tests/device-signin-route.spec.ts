@@ -56,7 +56,7 @@ async function mount(profile: Record<string, unknown> = {}) {
   const ask = () => assemble(ctx, {
     provider: 'vaultai',
     model: 'mock-model',
-    messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }] })],
+    messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'plugin', plugin: 'test' } })],
   })
   const chats = () => gateway.requests.filter(request => request.path === '/v1/chat/completions')
   return { ctx, gateway, signIn, ask, chats }
