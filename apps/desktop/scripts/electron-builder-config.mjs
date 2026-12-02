@@ -20,6 +20,7 @@ import {
 import { resolveDesktopAutoUpdateConfig, resolveDesktopAutoUpdateEnvironment } from './desktop-auto-update-environment.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
 import { desktopTargetBuildPaths, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
+import { WINDOWS_RUNTIME_LIBRARIES, ensureRuntimeLibraries } from './windows-runtime-libraries.mjs'
 import { installWindowsDirectoryInstaller } from './windows-directory-installer.mjs'
 import { preserveWindowsRuntimeSignature } from './windows-runtime-signature.mjs'
 import {
@@ -27,12 +28,6 @@ import {
   verifyMacOSAppUpdateConfig,
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
-
-/**
- * Visual C++ runtime libraries that the Electron app's native modules import. A clean Windows install
- * does not include them, so they ship next to the executable instead of requiring the redistributable.
- */
-const WINDOWS_RUNTIME_LIBRARIES = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll']
 
 /** Copy rules for the Windows runtime libraries; fails when the build machine lacks one. */
 export function resolveWindowsRuntimeExtraFiles(platform, hostPlatform = process.platform, systemRoot = process.env.SystemRoot ?? 'C:\Windows') {
@@ -194,6 +189,10 @@ export function createElectronBuilderConfig(
       }
       await verifyDesktopRuntime(buildPaths.dsh,
         context.packager.appInfo.version, { platform: resolvedPlatform, arch: resolvedArch })
+      // Every directory that loads a Visual C++ library ships its own copy, not only the application root.
+      if (resolvedPlatform === 'win32' && process.platform === 'win32') {
+        ensureRuntimeLibraries(context.appOutDir, join(process.env.SystemRoot ?? 'C:/Windows', 'System32'))
+      }
     },
     afterSign: async context => {
       if (context.electronPlatformName !== 'darwin') return
