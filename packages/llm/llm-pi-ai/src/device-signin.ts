@@ -169,8 +169,9 @@ function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-function abortReason(signal: AbortSignal): unknown {
-  return signal.reason ?? new Error('aborted')
+/** The rejection of a wait the sign-in was withdrawn from; the cause is whatever aborted it. */
+function abortReason(signal: AbortSignal): Error {
+  return new Error('the wait was aborted', { cause: signal.reason })
 }
 
 /** Everything the module needs bound to one plugin context. */
@@ -180,7 +181,7 @@ export interface DeviceSignIn {
    * @param route - the route being offered.
    * @returns the flow to register with `ctx.authorization`.
    */
-  flowFor(route: DeviceRoute, current: () => DeviceRoute | undefined): AuthorizationFlow
+  flowFor(route: DeviceRoute): AuthorizationFlow
   /**
    * The key to send for one route, renewing it first when it is close to expiry.
    * @param route - the route making a request.
@@ -383,9 +384,10 @@ export function createDeviceSignIn(ctx: Context, deps: DeviceSignInDeps = {}): D
     options: { force: boolean; rejectedKey: string | undefined },
   ): Promise<DeviceKeyResult> {
     const key = deviceKeyFor(route.provider)
-    let result: DeviceKeyResult = { kind: 'none' }
-    let failure: unknown
-    let refused = false
+    // Assigned inside the callback below, which the control-flow analysis cannot see.
+    let result = { kind: 'none' } as DeviceKeyResult
+    let failure = undefined as unknown
+    let refused = false as boolean
     await store.modifyRecord(key, async (record) => {
       const grant = parseGrant(record)
       if (grant === undefined || grant.origin !== origin) return undefined
@@ -426,7 +428,7 @@ export function createDeviceSignIn(ctx: Context, deps: DeviceSignInDeps = {}): D
     }
     if (result.kind === 'none' && failure !== undefined) {
       throw new LlmError(
-        `llm-pi-ai: could not renew the sign-in for route "${route.provider}" at ${origin}: ${failure instanceof Error ? failure.message : String(failure)}`,
+        `llm-pi-ai: could not renew the sign-in for route "${route.provider}" at ${origin}: ${failure instanceof Error ? failure.message : JSON.stringify(failure)}`,
         'DEVICE_REFRESH_FAILED',
         { cause: failure },
       )
@@ -435,12 +437,12 @@ export function createDeviceSignIn(ctx: Context, deps: DeviceSignInDeps = {}): D
   }
 
   return {
-    flowFor(route, current) {
+    flowFor(route) {
       return {
         key: deviceKeyFor(route.provider),
         label: route.displayName,
         methods: [{ id: DEVICE_METHOD_ID, label: 'Sign in with your browser' }],
-        run: session => runSignIn(current() ?? route, session),
+        run: session => runSignIn(route, session),
       }
     },
     async keyFor(route, options = {}) {

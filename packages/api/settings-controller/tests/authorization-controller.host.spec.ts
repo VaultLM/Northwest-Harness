@@ -98,3 +98,58 @@ describe('the authorization Remote namespace', () => {
       .toMatchObject({ code: 'authorization/unavailable' })
   })
 })
+
+describe('the authorization Remote namespace, flow shapes', () => {
+  async function bootFlows() {
+    const ctx = new Context()
+    await ctx.plugin(MemoryCredentials)
+    await ctx.plugin(AuthorizationService)
+    await ctx.plugin(AuthorizationController)
+    const gate = Promise.withResolvers<undefined>()
+    const keys = {
+      plain: credentialKey('demo', 'plain'),
+      silent: credentialKey('demo', 'silent'),
+      asks: credentialKey('demo', 'asks'),
+      bare: credentialKey('demo', 'bare'),
+    }
+    const flow = (key: typeof keys.plain, run: Parameters<typeof ctx.authorization.registerFlow>[0]['run']) => {
+      ctx.authorization.registerFlow({ key, label: 'Demo', methods: [{ id: 'device', label: 'Sign in' }], run })
+    }
+    flow(keys.plain, async (session) => {
+      session.notify({ message: 'Just a message' })
+      await gate.promise
+    })
+    flow(keys.silent, () => Promise.reject(new Error('plain failure')))
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
+    flow(keys.bare, () => Promise.reject(undefined))
+    flow(keys.asks, async (session) => {
+      await session.prompt({ message: 'Which account?' } as never)
+    })
+    return { controller: ctx.authorizationController, keys, finish: () => { gate.resolve(undefined) } }
+  }
+
+  it('leaves out the link and code a notice does not carry', async () => {
+    const { controller, keys, finish } = await bootFlows()
+    const view = await controller.begin(keys.plain)
+    expect(view).toMatchObject({ inFlight: true, notice: { message: 'Just a message' } })
+    expect(view.notice).toEqual({ message: 'Just a message' })
+    finish()
+  })
+
+  it('waits for a flow that ends before it shows anything, and reports why it failed', async () => {
+    const { controller, keys } = await bootFlows()
+    expect(await controller.begin(keys.silent)).toMatchObject({ inFlight: false, outcome: 'failed', error: 'plain failure' })
+  })
+
+  it('reports a failure that is not an Error by its text', async () => {
+    const { controller, keys } = await bootFlows()
+    expect(await controller.begin(keys.bare)).toMatchObject({ outcome: 'failed', error: 'undefined' })
+  })
+
+  it('declines a question a browser page cannot answer', async () => {
+    const { controller, keys } = await bootFlows()
+    const view = await controller.begin(keys.asks)
+    expect(view).toMatchObject({ inFlight: false, signedIn: false })
+    expect(view.outcome).not.toBe('authorized')
+  })
+})

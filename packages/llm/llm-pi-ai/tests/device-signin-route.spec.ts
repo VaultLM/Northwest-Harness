@@ -21,10 +21,10 @@ afterEach(async () => {
 })
 
 /** The whole plugin mounted as the shipped profile mounts it, against the mock gateway. */
-async function mount(profile: Record<string, unknown> = {}) {
+async function mount(profile: Record<string, unknown> = {}, gatewayOptions: ConstructorParameters<typeof DeviceGatewayMock>[0] = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-device-route-'))
   dirs.push(dir)
-  const gateway = new DeviceGatewayMock({ intervalSec: 0.01 })
+  const gateway = new DeviceGatewayMock({ intervalSec: 0.01, ...gatewayOptions })
   gateways.push(gateway)
   await gateway.start()
   const ctx = new Context()
@@ -106,6 +106,14 @@ describe('a route with deviceSignIn', () => {
     const again = await env.ask()
     expect(again.finish).toMatchObject({ kind: 'error' })
     expect(JSON.stringify(again.finish)).toMatch(/sign in/i)
+  })
+
+  it('says the sign-in was revoked when a due renewal is refused and no typed key remains', async () => {
+    const env = await mount({}, { accessTtlSec: 1 })
+    await env.signIn()
+    env.gateway.revoke()
+    const result = await env.ask()
+    expect(JSON.stringify(result.finish)).toMatch(/revoked or expired/)
   })
 
   it('falls back to the typed key once the sign-in is revoked', async () => {

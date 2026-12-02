@@ -41,7 +41,7 @@ async function setup(options: ConstructorParameters<typeof DeviceGatewayMock>[0]
     },
   })
   const route: DeviceRoute = { provider: 'vaultai', baseURL: `${gateway.url}/v1`, displayName: 'Northwest Harness' }
-  ctx.authorization.registerFlow(deviceSignIn.flowFor(route, () => route))
+  ctx.authorization.registerFlow(deviceSignIn.flowFor(route))
   return { ctx, gateway, clock, sleeps, deviceSignIn, route }
 }
 type Env = Awaited<ReturnType<typeof setup>>

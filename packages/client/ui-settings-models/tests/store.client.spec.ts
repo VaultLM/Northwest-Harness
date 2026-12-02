@@ -330,6 +330,11 @@ describe('edge joins', () => {
   })
 })
 
+const SIGN_IN_NAMESPACES = [{
+  ...NAMESPACES[1]!,
+  value: { providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY', deviceSignIn: true } } },
+}] as unknown as typeof NAMESPACES
+
 describe('ModelsSettingsStore browser sign-in', () => {
   it('asks the authorization namespace only for deviceSignIn routes', async () => {
     const asked: string[] = []
@@ -337,10 +342,7 @@ describe('ModelsSettingsStore browser sign-in', () => {
       describeSettings: () => Promise.resolve(remoteOk({
         writable: true,
         hasDocument: false,
-        namespaces: [{
-          ...NAMESPACES[1]!,
-          value: { providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY', deviceSignIn: true } } },
-        }],
+        namespaces: SIGN_IN_NAMESPACES,
       })),
     })
     const authorization = {
@@ -363,10 +365,7 @@ describe('ModelsSettingsStore browser sign-in', () => {
       describeSettings: () => Promise.resolve(remoteOk({
         writable: true,
         hasDocument: false,
-        namespaces: [{
-          ...NAMESPACES[1]!,
-          value: { providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY', deviceSignIn: true } } },
-        }],
+        namespaces: SIGN_IN_NAMESPACES,
       })),
     })
     const authorization = { status: () => Promise.resolve(remoteFail('down')) }

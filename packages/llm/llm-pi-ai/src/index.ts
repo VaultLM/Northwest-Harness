@@ -247,7 +247,7 @@ export function apply(ctx: Context, config: Config): void {
       )
     },
   })
-  let syncDeviceFlows: () => void = () => {}
+  let syncDeviceFlows: (() => void) | undefined
   // Independent of the route set: signing in is what makes a route worth
   // adding, so the flows are offered before any profile names their provider.
   // Scoped to the authorization seam rather than injected outright, because a
@@ -257,29 +257,30 @@ export function apply(ctx: Context, config: Config): void {
     registerPiAiFlows(authorized, auth)
     // Routes come and go with the settings document, so these flows follow the
     // profiles: one per route that opts in and has an origin to sign in to.
-    const registered = new Map<string, () => void>()
+    const registered = new Map<string, { facts: string; dispose: () => void }>()
     syncDeviceFlows = () => {
-      const wanted = new Map<string, ResolvedPiAiProviderProfile>()
+      const wanted = new Map<string, DeviceRoute>()
       for (const [route, profile] of profiles()) {
-        if (profile.deviceSignIn === true && offersDeviceSignIn(route, profile.baseURL)) wanted.set(route, profile)
+        if (profile.deviceSignIn === true && offersDeviceSignIn(route, profile.baseURL)) wanted.set(route, routeOf(profile))
       }
-      for (const [route, dispose] of registered) {
-        if (!wanted.has(route)) { dispose(); registered.delete(route) }
+      // A route whose endpoint or name changed gets a fresh flow, so a sign-in
+      // always targets the origin the profile names right now.
+      for (const [route, entry] of registered) {
+        const next = wanted.get(route)
+        if (next === undefined || JSON.stringify(next) !== entry.facts) { entry.dispose(); registered.delete(route) }
       }
-      for (const [route, profile] of wanted) {
+      for (const [route, next] of wanted) {
         if (registered.has(route)) continue
-        registered.set(route, authorized.authorization.registerFlow(
-          deviceSignIn.flowFor(routeOf(profile), () => {
-            const live = profiles().get(route)
-            return live === undefined ? undefined : routeOf(live)
-          }),
-        ))
+        registered.set(route, {
+          facts: JSON.stringify(next),
+          dispose: authorized.authorization.registerFlow(deviceSignIn.flowFor(next)),
+        })
       }
     }
     syncDeviceFlows()
     return () => {
-      syncDeviceFlows = () => {}
-      for (const dispose of registered.values()) dispose()
+      syncDeviceFlows = undefined
+      for (const entry of registered.values()) entry.dispose()
       registered.clear()
     }
   })
@@ -379,7 +380,7 @@ export function apply(ctx: Context, config: Config): void {
         // Without its own diagnostic that refusal reaches the operator as a
         // generic "settings: watcher failed", naming neither the route nor why it
         // is not serving. The previous routes keep serving either way.
-        syncDeviceFlows()
+        syncDeviceFlows?.()
         try {
           ensureRegistrationFacts()
         } catch (error) {

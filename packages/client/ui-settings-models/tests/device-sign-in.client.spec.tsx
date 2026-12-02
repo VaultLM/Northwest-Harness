@@ -112,6 +112,6 @@ describe('DeviceSignIn', () => {
     const { operations } = operationsWith({ status: [failed] })
     render(<DeviceSignIn provider="vaultai" operations={operations} t={t} readOnly />)
     await screen.findByText('the sign-in was denied on the approval page')
-    expect((screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign in' }).disabled).toBe(true)
   })
 })
