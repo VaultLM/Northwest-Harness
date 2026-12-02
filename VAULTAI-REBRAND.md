@@ -59,11 +59,11 @@ Mounted when `DSH_CLIENT_BUILD_PROFILE === 'official'`:
 
 ## 4. GMKtec / Lemonade gateway wiring & prompt cache (`vaultai-defaults.patch.yml`)
 
-`apps/desktop/resources/vaultai-defaults.patch.yml` wires the default first-party `vaultai` provider route directly to the connected GMKtec EVO-X2 gateway (`http://vaultai.local/v1`):
+`apps/desktop/resources/vaultai-defaults.patch.yml` wires the default first-party `vaultai` provider route directly to the connected GMKtec EVO-X2 gateway (`https://northwest.vaultai.ca/v1`):
 
 - `displayName: Northwest Harness`
 - `api: openai-completions`
-- `baseURL: http://vaultai.local/v1`
+- `baseURL: https://northwest.vaultai.ca/v1`
 - `apiKeyEnv: VAULTAI_API_KEY` (resolved from env, `$DSH_HOME/.credentials.yaml`, or `.env`)
 - `headers: { X-VaultAI-Reasoning: preserve }` — instructs `VaultLM-Dashboard` proxy to preserve upstream `delta.reasoning_content` verbatim instead of flattening into `<think>...</think>` inside `delta.content`, so `@earendil-works/pi-ai` cleanly separates `reasoning` and `text` blocks.
 - `cacheRetention: long` + `compat.supportsLongCacheRetention: true` — enables OpenAI prompt cache affinity (`prompt_cache_key`) against Lemonade Server's KV prefix cache.

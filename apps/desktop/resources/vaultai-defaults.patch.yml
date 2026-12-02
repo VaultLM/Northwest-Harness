@@ -30,7 +30,7 @@
       vaultai:
         displayName: Northwest Harness
         api: openai-completions
-        baseURL: http://vaultai.local/v1
+        baseURL: https://northwest.vaultai.ca/v1
         apiKeyEnv: VAULTAI_API_KEY
         # Sign in with the browser (Settings, Models) against the gateway's own OAuth
         # device sign-in. A stored sign-in is used first; the typed key above stays
