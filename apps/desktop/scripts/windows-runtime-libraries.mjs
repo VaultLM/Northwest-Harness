@@ -10,8 +10,8 @@ export const WINDOWS_RUNTIME_LIBRARIES = ['vcruntime140.dll', 'vcruntime140_1.dl
 
 const RUNTIME_SET = new Set(WINDOWS_RUNTIME_LIBRARIES)
 const PE_EXTENSIONS = new Set(['.exe', '.dll', '.node', '.pyd'])
-/** Modules that a host executable loads; they resolve dependencies from that host's directory. */
-const HOSTED_EXTENSIONS = new Set(['.node', '.pyd'])
+/** Python extension modules resolve dependencies from the python.exe directory, unlike DLLs and Node addons, which resolve from their own. */
+const HOSTED_EXTENSIONS = new Set(['.pyd'])
 
 function readAt(fd, position, length) {
   const buffer = Buffer.alloc(length)
@@ -97,7 +97,7 @@ function hostDirectory(root, file, hasExecutable) {
 
 /**
  * Find every shipped PE file that imports a runtime library, and where it resolves that library from.
- * Executables and DLLs resolve from their own directory; `.node` and `.pyd` modules resolve from the
+ * Executables, DLLs and Node addons resolve from their own directory; `.pyd` modules resolve from the
  * nearest directory at or above them that holds an executable.
  * @param {string} root - Unpacked application directory.
  * @returns {{ file: string, library: string, directories: string[] }[]} One entry per file and imported runtime library.
@@ -148,7 +148,7 @@ export function findUnresolvedRuntimeImports(root) {
 export function installRuntimeLibraries(root, system32) {
   const targets = new Map()
   for (const { file, library, directories } of findRuntimeImporters(root)) {
-    // Own directory for executables and DLLs, host executable directory for hosted modules.
+    // Own directory for executables, DLLs and Node addons, host executable directory for Python modules.
     const target = HOSTED_EXTENSIONS.has(extname(file).toLowerCase()) ? directories.at(-1) : directories[0]
     if (existsSync(join(target, library))) continue
     targets.set(target, (targets.get(target) ?? new Set()).add(library))

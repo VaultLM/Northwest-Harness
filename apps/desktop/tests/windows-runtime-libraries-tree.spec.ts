@@ -50,6 +50,8 @@ describe('Windows runtime library placement', () => {
     await mkdir(join(root, 'python', 'lib'), { recursive: true })
     await writeFile(join(root, 'python', 'python.exe'), peImage(['kernel32.dll']))
     await writeFile(join(root, 'python', 'lib', 'module.pyd'), peImage(['msvcp140.dll']))
+    await mkdir(join(root, 'addon', 'deep'), { recursive: true })
+    await writeFile(join(root, 'addon', 'deep', 'native.node'), peImage(['vcruntime140.dll']))
     await mkdir(join(root, 'plain'), { recursive: true })
     await writeFile(join(root, 'plain', 'other.dll'), peImage(['kernel32.dll']))
   })
@@ -67,7 +69,7 @@ describe('Windows runtime library placement', () => {
 
   it('reports every importer that has no copy beside it or its host executable', () => {
     const unresolved = findUnresolvedRuntimeImports(root)
-    expect(unresolved).toHaveLength(4)
+    expect(unresolved).toHaveLength(5)
     expect(unresolved.join('\n')).toMatch(/office[\\/]bin[\\/]office\.exe imports msvcp140\.dll/)
     expect(unresolved.join('\n')).toMatch(/python[\\/]lib[\\/]module\.pyd imports msvcp140\.dll/)
   })
@@ -75,9 +77,9 @@ describe('Windows runtime library placement', () => {
   it('copies the runtime into importer directories and the host directory of hosted modules', async () => {
     const directories = ensureRuntimeLibraries(root, system32)
     expect(directories.map(directory => directory.slice(root.length + 1)).sort()).toEqual([
-      '', join('office', 'bin'), join('office', 'program'), 'python',
+      '', join('addon', 'deep'), join('office', 'bin'), join('office', 'program'), 'python',
     ].sort())
-    for (const directory of [root, join(root, 'office', 'bin'), join(root, 'office', 'program'), join(root, 'python')]) {
+    for (const directory of [root, join(root, 'addon', 'deep'), join(root, 'office', 'bin'), join(root, 'office', 'program'), join(root, 'python')]) {
       const shipped = (await readdir(directory)).filter(name => WINDOWS_RUNTIME_LIBRARIES.includes(name))
       expect(shipped.sort()).toEqual([...WINDOWS_RUNTIME_LIBRARIES].sort())
     }
