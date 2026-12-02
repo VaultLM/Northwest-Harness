@@ -12,16 +12,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AuthorizationStatusValue } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelsOperations } from './operations.ts'
+import { deviceSignInKey } from './sign-in-key.ts'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
 /** How often a running attempt is re-read. */
 const POLL_MS = 1500
 
-/** The record key a route's browser sign-in stores under (`llm-pi-ai` owns the format). */
-export function deviceSignInKey(provider: string): string {
-  return `llm-pi-ai-device/${provider}`
-}
+export { deviceSignInKey }
 
 /** Props of {@link DeviceSignIn}. */
 export interface DeviceSignInProps {
@@ -33,6 +31,8 @@ export interface DeviceSignInProps {
   t: (key: keyof typeof en) => string
   /** Disable the controls (read-only deployment). */
   readOnly: boolean
+  /** Called after the signed-in state flips, so joined readiness can refresh. */
+  onChange?: () => void
 }
 
 /**
@@ -42,7 +42,7 @@ export interface DeviceSignInProps {
  * @returns the controls.
  */
 export function DeviceSignIn(props: DeviceSignInProps): ReactNode {
-  const { operations, t } = props
+  const { operations, t, onChange } = props
   const key = deviceSignInKey(props.provider)
   const [status, setStatus] = useState<AuthorizationStatusValue | undefined>(undefined)
   const [refusal, setRefusal] = useState<string | undefined>(undefined)
@@ -64,6 +64,14 @@ export function DeviceSignIn(props: DeviceSignInProps): ReactNode {
     })
     return () => { stale = true }
   }, [operations, key])
+
+  const signedIn = status?.signedIn
+  const reported = useRef<boolean | undefined>(undefined)
+  useEffect(() => {
+    if (signedIn === undefined) return
+    if (reported.current !== undefined && reported.current !== signedIn) onChange?.()
+    reported.current = signedIn
+  }, [signedIn, onChange])
 
   const inFlight = status?.inFlight === true
   useEffect(() => {

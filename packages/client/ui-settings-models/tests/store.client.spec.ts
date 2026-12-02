@@ -329,3 +329,50 @@ describe('edge joins', () => {
     expect(store.store.getSnapshot().rows).toHaveLength(4)
   })
 })
+
+describe('ModelsSettingsStore browser sign-in', () => {
+  it('asks the authorization namespace only for deviceSignIn routes', async () => {
+    const asked: string[] = []
+    const { face, mirror } = api({
+      describeSettings: () => Promise.resolve(remoteOk({
+        writable: true,
+        hasDocument: false,
+        namespaces: [{
+          ...NAMESPACES[1]!,
+          value: { providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY', deviceSignIn: true } } },
+        }],
+      })),
+    })
+    const authorization = {
+      status: (key: string) => {
+        asked.push(key)
+        return Promise.resolve(remoteOk({ available: true, label: 'x', signedIn: true, inFlight: false }))
+      },
+    }
+    const ctx = { remote: { ...face, authorization } } as never
+    const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+    await store.load()
+    const rows = new Map(store.store.getSnapshot().rows.map(row => [row.entry.provider, row]))
+    expect(asked).toEqual(['llm-pi-ai-device/openai'])
+    expect(rows.get('openai')?.signedIn).toBe(true)
+    expect(rows.get('deepseek-official')?.signedIn).toBeUndefined()
+  })
+
+  it('reads a failed status answer as not signed in', async () => {
+    const { face, mirror } = api({
+      describeSettings: () => Promise.resolve(remoteOk({
+        writable: true,
+        hasDocument: false,
+        namespaces: [{
+          ...NAMESPACES[1]!,
+          value: { providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY', deviceSignIn: true } } },
+        }],
+      })),
+    })
+    const authorization = { status: () => Promise.resolve(remoteFail('down')) }
+    const ctx = { remote: { ...face, authorization } } as never
+    const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+    await store.load()
+    expect(store.store.getSnapshot().rows.find(row => row.entry.provider === 'openai')?.signedIn).toBe(false)
+  })
+})

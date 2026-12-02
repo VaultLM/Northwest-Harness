@@ -113,6 +113,7 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
           cancelLabelKey="onboardingLater"
           submitLabelKey="onboardingSave"
           submitBusyLabelKey="onboardingSaving"
+          onSignInChanged={() => { void controller.load() }}
           onClose={finishCredential}
         />
       </div>

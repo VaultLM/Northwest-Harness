@@ -96,6 +96,17 @@ describe('DeviceSignIn', () => {
     await screen.findByRole('button', { name: 'Sign in' })
   })
 
+  it('reports a flipped signed-in state once, never the first reading', async () => {
+    const onChange = vi.fn()
+    const { operations } = operationsWith({
+      status: [status({ inFlight: true, notice: { message: 'Approve it', code: 'AB12-CD34' } }), status({ signedIn: true })],
+    })
+    render(<DeviceSignIn provider="vaultai" operations={operations} t={t} readOnly={false} onChange={onChange} />)
+    await screen.findByLabelText('Sign-in code')
+    expect(onChange).not.toHaveBeenCalled()
+    await waitFor(() => { expect(onChange).toHaveBeenCalledTimes(1) }, { timeout: 5000 })
+  })
+
   it('shows the Host failure and disables the controls on a read-only deployment', async () => {
     const failed = status({ outcome: 'failed', error: 'the sign-in was denied on the approval page' })
     const { operations } = operationsWith({ status: [failed] })

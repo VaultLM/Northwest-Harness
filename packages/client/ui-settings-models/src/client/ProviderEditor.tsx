@@ -85,6 +85,8 @@ export interface ProviderEditorProps {
   submitLabelKey?: keyof typeof en
   /** Override the in-flight commit action copy. */
   submitBusyLabelKey?: keyof typeof en
+  /** Called when a browser sign-in starts or ends, so shared readiness can reload. */
+  onSignInChanged?: () => void
   /** Close the editor; `changed` reports whether an Apply committed. */
   onClose: (changed: boolean) => void
 }
@@ -362,7 +364,8 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     return (
       <>
         {family === 'pi-ai' && schema.getPath(fallback, ['deviceSignIn']) === true
-          ? <DeviceSignIn provider={props.provider} operations={operations} t={t} readOnly={props.readOnly} />
+          ? <DeviceSignIn provider={props.provider} operations={operations} t={t} readOnly={props.readOnly}
+            {...props.onSignInChanged === undefined ? {} : { onChange: props.onSignInChanged }} />
           : null}
         <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('keyInput')}</span>
