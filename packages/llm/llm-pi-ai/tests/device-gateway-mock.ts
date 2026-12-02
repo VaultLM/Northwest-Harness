@@ -22,6 +22,8 @@ export interface DeviceGatewayOptions {
   codeTtlSec?: number
   /** Poll interval the server asks for. */
   intervalSec?: number
+  /** Host named in verification links; defaults to this server's own origin. */
+  verificationBase?: string
   /** Port to listen on; 0 picks one. */
   port?: number
 }
@@ -57,7 +59,7 @@ export class DeviceGatewayMock {
   private consumed = false
   private session: { access: string; refresh: string; prevRefresh: string; revoked: boolean; accessDead: boolean } | undefined
   private issued = 0
-  private readonly options: Required<Omit<DeviceGatewayOptions, 'port'>> & { port: number }
+  private readonly options: Required<Omit<DeviceGatewayOptions, 'port' | 'verificationBase'>> & { port: number; verificationBase: string | undefined }
 
   constructor(options: DeviceGatewayOptions = {}) {
     this.options = {
@@ -66,6 +68,7 @@ export class DeviceGatewayMock {
       codeTtlSec: options.codeTtlSec ?? 600,
       intervalSec: options.intervalSec ?? 5,
       port: options.port ?? 0,
+      verificationBase: options.verificationBase,
     }
   }
 
@@ -142,7 +145,7 @@ export class DeviceGatewayMock {
       this.approved = false
       this.denied = false
       this.consumed = false
-      const verificationUri = `${this.url}/device`
+      const verificationUri = `${this.options.verificationBase ?? this.url}/device`
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       response.end(JSON.stringify({
         device_code: this.deviceCode,

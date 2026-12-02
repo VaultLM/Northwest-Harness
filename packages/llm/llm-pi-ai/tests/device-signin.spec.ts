@@ -89,6 +89,24 @@ describe('device sign-in', () => {
     expect(records.map(record => `${credentialKeyScope(record.key)}:${record.kind}`)).toEqual(['llm-pi-ai-device:grant'])
   })
 
+  it('opens the approval page the server names even on another host, while polling only the baseURL origin', async () => {
+    const env = await setup({ verificationBase: 'https://northwest.vaultai.ca' })
+    const { notices } = await signIn(env, 1)
+    expect(notices[0]?.url?.startsWith('https://northwest.vaultai.ca/device?user_code=')).toBe(true)
+    expect(env.gateway.requests.every(request => request.path.startsWith('/oauth/'))).toBe(true)
+    await expect(env.deviceSignIn.keyFor(env.route)).resolves.toMatchObject({ kind: 'key' })
+  })
+
+  it('refuses an approval page that is not http(s)', async () => {
+    const env = await setup({ verificationBase: 'javascript:alert(1)//' })
+    await expect(env.ctx.authorization.begin({ key: deviceKeyFor('vaultai'), interaction: quiet }))
+      .rejects.toMatchObject({ code: 'DEVICE_SIGN_IN_FAILED' })
+  })
+
+  it('works for an https baseURL origin', () => {
+    expect(originOf('https://northwest.vaultai.ca/v1')).toBe('https://northwest.vaultai.ca')
+  })
+
   it('lengthens the interval by five seconds on slow_down', async () => {
     const env = await setup()
     env.gateway.pollScript.push({ error: 'slow_down', interval: 10 })

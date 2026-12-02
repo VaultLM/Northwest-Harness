@@ -354,13 +354,17 @@ export function createDeviceSignIn(ctx: Context, deps: DeviceSignInDeps = {}): D
     if (typeof deviceCode !== 'string' || typeof userCode !== 'string' || typeof verification !== 'string') {
       throw new LlmError(`llm-pi-ai: the sign-in server at ${origin} answered without a device code and approval page`, 'DEVICE_SIGN_IN_FAILED')
     }
-    // The approval page is shown only when it is on the origin the grant will be bound to.
-    if (new URL(verification, origin).origin !== origin) {
-      throw new LlmError(`llm-pi-ai: the sign-in server at ${origin} named an approval page on another origin; refusing`, 'DEVICE_SIGN_IN_FAILED')
+    // The approval page may live on another host than the API (a gateway reached as
+    // vaultai.local can name its public dashboard), so only the scheme is checked:
+    // the human opens it, and no token is ever sent to it. Token and device requests
+    // stay on the baseURL origin.
+    const approval = new URL(verification, origin)
+    if (approval.protocol !== 'http:' && approval.protocol !== 'https:') {
+      throw new LlmError(`llm-pi-ai: the sign-in server at ${origin} named an approval page that is not http(s); refusing`, 'DEVICE_SIGN_IN_FAILED')
     }
     session.notify({
       message: `Approve this code in your browser to sign in to ${route.displayName}.`,
-      url: new URL(verification, origin).href,
+      url: approval.href,
       code: userCode,
     })
     const startedAt = now()
