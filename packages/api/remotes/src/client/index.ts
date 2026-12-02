@@ -121,6 +121,8 @@ export type {
   DynamicCordisUndefineReceipt,
   RequestRunOutcome,
 } from '@deepseek-ai/dsh-cordis-host-runner/types'
+// Sign-in state vocabulary for the authorization namespace (notices and outcomes, never a credential).
+export type { AuthorizationNoticeValue, AuthorizationStatusValue } from '@deepseek-ai/dsh-api-settings-controller/types'
 // Credential state vocabulary for the credentials namespace (values never ride it).
 export type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
 // Redacted namespace vocabulary for the settings namespace (secrets never ride

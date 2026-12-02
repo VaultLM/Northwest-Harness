@@ -701,3 +701,25 @@ select.input {
   line-height: 20px;
   text-align: center;
 }
+
+.signInPending {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.signInCode {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0.08em;
+}
+
+.signInLink {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
