@@ -93,6 +93,20 @@ export interface PiAiAdapterOptions {
    * every request no matter how often the human signed in.
    */
   auth: PiAiAuthInjection
+  /**
+   * Replace a key the provider just refused with a freshly renewed one, for
+   * routes whose key is a renewable sign-in. Called at most once per stream
+   * call, and only when the refusal arrived before any content.
+   * @param provider - route key.
+   * @param profile - the call's frozen profile.
+   * @param rejectedKey - the key the refused request carried.
+   * @returns the replacement, or undefined when this route cannot renew.
+   */
+  renewApiKey?: (
+    provider: string,
+    profile: ResolvedPiAiProviderProfile,
+    rejectedKey: string,
+  ) => Promise<string | undefined>
   /** Resolve the optional durable attachment service at request time. */
   resolveAttachments?: () => AttachmentStore | undefined
   /** Bridge one attachment reference into the current model-tool execution world. */
@@ -347,7 +361,43 @@ export class PiAiAdapter extends LlmAdapter {
       options.reasoningEffort ?? profile.reasoning,
     )
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
+    const renew = this.config.renewApiKey
+    if (renew === undefined || apiKey === undefined) {
+      yield * this.streamOnce(options, snapshot, profile, model, reasoning, apiKey)
+      return
+    }
+    // A refused key is held back, with the usage chunk that precedes it, until
+    // the stream shows content or ends: an authentication refusal arrives
+    // before any content, so a renewed key can retry without the consumer ever
+    // seeing the first failure. Once content flows nothing is retried.
+    let key = apiKey
+    for (let attempt = 0; ; attempt += 1) {
+      const held: StreamChunk[] = []
+      let committed = false
+      let retry = false
+      for await (const chunk of this.streamOnce(options, snapshot, profile, model, reasoning, key)) {
+        if (committed) { yield chunk; continue }
+        if (chunk.type === 'usage') { held.push(chunk); continue }
+        if (chunk.type === 'finish' && chunk.reason.kind === 'error' && chunk.reason.failure.code === 'AUTH' && attempt === 0) {
+          const renewed = await renew(options.provider, profile, key)
+          if (renewed !== undefined) { key = renewed; retry = true; break }
+        }
+        committed = true
+        yield * held
+        yield chunk
+      }
+      if (!retry) return
+    }
+  }
 
+  private async * streamOnce(
+    options: GenerateOptions,
+    snapshot: PiAiSnapshot,
+    profile: ResolvedPiAiProviderProfile,
+    model: Model<Api>,
+    reasoning: ModelThinkingLevel | undefined,
+    apiKey: string | undefined,
+  ): AsyncIterable<StreamChunk> {
     const consumer = new AbortController()
     const upstream = options.signal === undefined
       ? consumer.signal

@@ -69,6 +69,8 @@ import { assertServiceable, Config, resolveProfiles } from './config.ts'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { discoverModels } from './discovery.ts'
 import type { StoredModelDiscoveryProfile } from './discovery.ts'
+import { createDeviceSignIn, offersDeviceSignIn } from './device-signin.ts'
+import type { DeviceRoute } from './device-signin.ts'
 import { registerPiAiFlows } from './login.ts'
 
 export { PiAiAdapter } from './adapter.ts'
@@ -167,23 +169,50 @@ export function apply(ctx: Context, config: Config): void {
   }
   profiles()
 
+  const deviceSignIn = createDeviceSignIn(ctx)
+  const routeOf = (profile: ResolvedPiAiProviderProfile): DeviceRoute => ({
+    provider: profile.provider,
+    baseURL: profile.baseURL,
+    displayName: profile.displayName,
+  })
+  const signInRequired = (provider: string, revoked: boolean): LlmError => new LlmError(
+    revoked
+      ? `llm-pi-ai: the sign-in for provider route "${provider}" was revoked or expired; sign in again from Settings, Models`
+        + ' (or store an API key)'
+      : `llm-pi-ai: provider route "${provider}" is not signed in; use Sign in under Settings, Models (or store an API key)`,
+    'SIGN_IN_REQUIRED',
+  )
+
   const resolveApiKey = async (
     provider: string,
     profile: ResolvedPiAiProviderProfile,
   ): Promise<string | undefined> => {
     const ref = profile.apiKeyEnv
+    // A stored browser sign-in outranks the typed key, which stays the fallback.
+    let signInRevoked = false
+    if (profile.deviceSignIn === true) {
+      const device = await deviceSignIn.keyFor(routeOf(profile))
+      if (device.kind === 'key') return device.key
+      signInRevoked = device.kind === 'revoked'
+    }
     // Only a profile that names no credential at all defers to pi-ai's
     // provider-native discovery. Once one is named, a miss must fail loud:
     // handing pi-ai `undefined` would let it pick up an unrelated ambient key
     // (OPENAI_API_KEY and friends), billing another tenant for a request the
     // deployment meant to authenticate differently.
-    if (ref === undefined) return undefined
+    if (ref === undefined) {
+      // A route that offers sign-in and names no typed key has nothing else to
+      // try: pi-ai's own "no API key" would not say where to sign in.
+      if (profile.deviceSignIn === true) throw signInRequired(provider, signInRevoked)
+      return undefined
+    }
     const credentials = ctx.get('credentials')
     const hit = credentials !== undefined
       ? (await credentials.resolve(ref))?.value
       // Without the seam the environment is the whole credential plane.
       : launchEnvironmentOf(ctx).get(ref)?.value
     if (hit !== undefined && hit.length > 0) return assertUsableApiKey(hit, 'llm-pi-ai', ref)
+    if (profile.deviceSignIn === true) throw signInRequired(provider, signInRevoked)
     throw new LlmError(
       `llm-pi-ai: no credential for provider route "${provider}"; its profile resolves ${ref}, which is not`
       + ` set — store ${ref} through the credentials service (the web Models page writes it) or export it,`
@@ -199,6 +228,11 @@ export function apply(ctx: Context, config: Config): void {
   const adapter = new PiAiAdapter({
     profiles,
     resolveApiKey,
+    renewApiKey: async (_provider, profile, rejectedKey) => {
+      if (profile.deviceSignIn !== true) return undefined
+      const renewed = await deviceSignIn.keyFor(routeOf(profile), { rejectedKey })
+      return renewed.kind === 'key' && renewed.key !== rejectedKey ? renewed.key : undefined
+    },
     auth,
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(
@@ -213,12 +247,42 @@ export function apply(ctx: Context, config: Config): void {
       )
     },
   })
+  let syncDeviceFlows: () => void = () => {}
   // Independent of the route set: signing in is what makes a route worth
   // adding, so the flows are offered before any profile names their provider.
   // Scoped to the authorization seam rather than injected outright, because a
   // composition without it (headless, ACP) simply has no surface to sign in
   // from, while everything else this plugin does still works.
-  ctx.inject(['authorization'], (authorized) => { registerPiAiFlows(authorized, auth) })
+  ctx.inject(['authorization'], (authorized) => {
+    registerPiAiFlows(authorized, auth)
+    // Routes come and go with the settings document, so these flows follow the
+    // profiles: one per route that opts in and has an origin to sign in to.
+    const registered = new Map<string, () => void>()
+    syncDeviceFlows = () => {
+      const wanted = new Map<string, ResolvedPiAiProviderProfile>()
+      for (const [route, profile] of profiles()) {
+        if (profile.deviceSignIn === true && offersDeviceSignIn(route, profile.baseURL)) wanted.set(route, profile)
+      }
+      for (const [route, dispose] of registered) {
+        if (!wanted.has(route)) { dispose(); registered.delete(route) }
+      }
+      for (const [route, profile] of wanted) {
+        if (registered.has(route)) continue
+        registered.set(route, authorized.authorization.registerFlow(
+          deviceSignIn.flowFor(routeOf(profile), () => {
+            const live = profiles().get(route)
+            return live === undefined ? undefined : routeOf(live)
+          }),
+        ))
+      }
+    }
+    syncDeviceFlows()
+    return () => {
+      syncDeviceFlows = () => {}
+      for (const dispose of registered.values()) dispose()
+      registered.clear()
+    }
+  })
   // The full installed catalog is configurable from the moment the plugin
   // mounts — dormant or not — so configuration surfaces can offer every
   // pi-ai provider before any route exists. Hand-declared routes join it as
@@ -315,6 +379,7 @@ export function apply(ctx: Context, config: Config): void {
         // Without its own diagnostic that refusal reaches the operator as a
         // generic "settings: watcher failed", naming neither the route nor why it
         // is not serving. The previous routes keep serving either way.
+        syncDeviceFlows()
         try {
           ensureRegistrationFacts()
         } catch (error) {
