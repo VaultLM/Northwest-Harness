@@ -283,6 +283,8 @@ macOS 打包在组装 App 时、代码签名前写入 `Contents/Resources/app-up
 
 `pnpm --dir apps/desktop run release:northwest -- --channel <main|beta> --version <版本>` 会按渠道校验版本号，把自托管设置和版本写入 `.env.windows`，在 PowerShell 中用 `pnpm run package:desktop:win:x64:unsigned` 构建，然后打印安装包、存在时的 blockmap、更新源文件和确切的 `gh` 命令。不加 `--publish` 时不发布任何内容；加 `--publish` 时先上传安装包再上传 `nightly.yml`，仅 `main` 使用 `--latest`，`beta-channel` release 不存在时以 `--prerelease --latest=false` 创建。`--skip-build` 复用 `.desktop-build/targets/win-x64/unsigned-artifacts/` 中已有的产物。`--repo` 默认为 `VaultLM/Northwest-Harness`。
 
+`pnpm --dir apps/desktop run test:updates:channels` 在纯 Node 中通过 `electron` 替身和 Node HTTP，让已构建的协调器与真实的 `electron-updater` 对接两个本机更新源，检查稳定版忽略 beta、抢先体验版接受更新的 beta 或更新的稳定版、beta 绝不降级、beta 更新源缺失时可容忍。它会从胜出的更新源下载，但不安装任何内容。
+
 ### 强制更新策略
 
 [强更客户端决策](../../.agents/notes/implemented/feature/2026-09-11-desktop-mandatory-update-client.zh.md)负责策略查询和阻塞窗口。打包读取 `.env.windows` 或 `.env.macos`：`DSH_DESKTOP_AUTO_UPDATE_ENV=test`（默认值）选择 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`；`production` 选择 `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`。模板分别使用 `https://harness-test.deepseek.com` 和 `https://harness.deepseek.com`。在准备产物或签名前，所选源站必须配置，包括未签名和仅准备构建；未选环境的源站可不填。这些配置不会回退到父进程环境或另一部署环境。打包将选定策略与应用 ID 写入元数据；打包应用忽略运行时覆盖。
