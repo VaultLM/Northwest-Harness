@@ -20,10 +20,21 @@ export interface DesktopUpdatePresentation {
   readonly failure?: DesktopUpdateFailureKind
 }
 
+/** Update channel names offered by the Desktop shell. */
+export type DesktopUpdateChannel = 'main' | 'beta'
+
+/** Per-user update channel choice owned by the Desktop shell. */
+export interface DesktopUpdateChannelBridge {
+  get(): Promise<{ readonly channel: DesktopUpdateChannel; readonly available: boolean }>
+  set(channel: DesktopUpdateChannel): Promise<void>
+}
+
 /** Optional carrier API; it cannot select artifacts or authorize installation. */
 export interface DesktopUpdateBridge {
   status(): Promise<DesktopUpdatePresentation>
   open(): Promise<void>
+  /** Absent in shells that cannot offer a channel choice. */
+  channel?: DesktopUpdateChannelBridge
   subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
 }
 
