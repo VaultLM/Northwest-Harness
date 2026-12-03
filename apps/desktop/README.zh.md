@@ -270,6 +270,19 @@ macOS 打包在组装 App 时、代码签名前写入 `Contents/Resources/app-up
 
 已确认 Host 退出但任务未成功收尾时，常规与强更弹窗均展示本地化恢复提示。两种语言都根据类型化的准备失败原因选择提示，翻译文案变化不会改变失败分类。“查看技术详情”默认折叠，仅展示退出状态、信号、关闭确认和截止时间事实，不展示插件 stderr。展开详情既不重试，也不授权安装。
 
+### 更新渠道
+
+每个安装按用户选择一个渠道，保存在配置目录旁的 `desktop-update/update-channel.json`，可在“设置 / 通用 / **更新渠道**”中切换（稳定版或抢先体验版）。新安装默认使用自身版本所属的渠道：`-beta.N` 构建默认抢先体验版，其余默认稳定版。只有构建使用 GitHub `releases/latest/download/` 更新源时才显示该控件。
+
+| 渠道 | 应用内名称 | 版本号 | 发布形式 | 应用读取的更新源 |
+| --- | --- | --- | --- | --- |
+| `main` | 稳定版（默认） | `X.Y.Z` | 非预发布 GitHub release `vX.Y.Z`，标记为 Latest | `releases/latest/download/nightly.yml` |
+| `beta` | 抢先体验版 | `X.Y.Z-beta.N` | 固定标签 `beta-channel` 的滚动预发布，永不标记为 Latest | 稳定更新源与 `releases/download/beta-channel/nightly.yml` |
+
+稳定版用户只读取稳定更新源，GitHub 的 `latest` 不会返回预发布，因此永远看不到 beta。抢先体验版用户同时读取两个更新源，选取比当前安装更新的最高版本，所以取代其 beta 的稳定版同样会送达。更新绝不降级：运行 beta 时改选稳定版，会继续保留该 beta，直到出现更新的稳定版。语义化版本排序使 `0.1.6-alpha.2.*` 低于 `0.1.6-beta.1`，后者又低于 `0.1.6`，因此已安装的 alpha 构建仍可更新。更新源以自身 URL 为基准指向安装包，所以每个更新源的安装包与其 `nightly.yml` 位于同一个 release。首个 beta 发布前 beta 更新源不存在，此情况会被忽略；稳定更新源失败且 beta 更新源也没有响应时，报告为检查失败。
+
+`pnpm --dir apps/desktop run release:northwest -- --channel <main|beta> --version <版本>` 会按渠道校验版本号，把自托管设置和版本写入 `.env.windows`，在 PowerShell 中用 `pnpm run package:desktop:win:x64:unsigned` 构建，然后打印安装包、存在时的 blockmap、更新源文件和确切的 `gh` 命令。不加 `--publish` 时不发布任何内容；加 `--publish` 时先上传安装包再上传 `nightly.yml`，仅 `main` 使用 `--latest`，`beta-channel` release 不存在时以 `--prerelease --latest=false` 创建。`--skip-build` 复用 `.desktop-build/targets/win-x64/unsigned-artifacts/` 中已有的产物。`--repo` 默认为 `VaultLM/Northwest-Harness`。
+
 ### 强制更新策略
 
 [强更客户端决策](../../.agents/notes/implemented/feature/2026-09-11-desktop-mandatory-update-client.zh.md)负责策略查询和阻塞窗口。打包读取 `.env.windows` 或 `.env.macos`：`DSH_DESKTOP_AUTO_UPDATE_ENV=test`（默认值）选择 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`；`production` 选择 `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`。模板分别使用 `https://harness-test.deepseek.com` 和 `https://harness.deepseek.com`。在准备产物或签名前，所选源站必须配置，包括未签名和仅准备构建；未选环境的源站可不填。这些配置不会回退到父进程环境或另一部署环境。打包将选定策略与应用 ID 写入元数据；打包应用忽略运行时覆盖。
