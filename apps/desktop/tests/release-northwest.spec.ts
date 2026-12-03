@@ -49,6 +49,6 @@ describe('release-northwest', () => {
     const missing: string[] = []
     publishPlan(plan, (argv) => { missing.push(argv[2]!); return argv[2] === 'view' ? 1 : 0 })
     expect(missing).toEqual(['view', 'create', 'upload', 'upload'])
-    expect(() => publishPlan(plan, () => 1)).toThrow(/command failed/u)
+    expect(() => { publishPlan(plan, () => 1) }).toThrow(/command failed/u)
   })
 })

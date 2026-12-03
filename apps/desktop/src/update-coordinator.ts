@@ -216,14 +216,14 @@ export class DesktopUpdateCoordinator {
       return result.isUpdateAvailable && gt(version, this.currentVersion()) ? version : undefined
     }
     const offers: FeedOffer[] = []
-    let failure: unknown
+    let failure: Error | undefined
     for (const feedUrl of feeds) {
       try {
         const result = await this.checkFeed(feedUrl)
         if (result !== undefined) offers.push({ feedUrl, version: result })
       } catch (error) {
         // The beta feed does not exist until the first beta is published; only total failure is an error.
-        if (feedUrl === mainFeed || feeds.length === 1) failure = error
+        if (feedUrl === mainFeed || feeds.length === 1) failure = error instanceof Error ? error : new Error(String(error))
       }
     }
     if (offers.length === 0 && failure !== undefined) throw failure
