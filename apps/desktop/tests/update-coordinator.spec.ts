@@ -6,6 +6,7 @@ import { parseDesktopRelease } from '../src/release.ts'
 import type { DesktopUpdateState } from '../src/ipc.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { zh } from '../src/locale.ts'
+import { feedUrlsForChannel } from '../src/update-channel.ts'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('electron-updater', () => ({
@@ -239,7 +240,7 @@ describe('desktop update coordinator channels', () => {
     })
     const updater = Object.assign(new EventEmitter(), { setFeedURL, checkForUpdates }) as unknown as AppUpdater
     const coordinator = new DesktopUpdateCoordinator(state => state, async () => true, updater, () => true,
-      () => installed, { channel: () => channel, mainFeedUrl: () => MAIN })
+      () => installed, { channel: () => channel, feedUrls: c => feedUrlsForChannel(c, MAIN) })
     coordinators.push(coordinator)
     return { coordinator, checked, lastFeed: () => feed }
   }

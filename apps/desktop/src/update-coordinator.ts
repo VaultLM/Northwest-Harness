@@ -8,12 +8,13 @@ import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
 import { DesktopUpdateHttpExecutor } from './update-http-executor.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
-import { feedUrlsForChannel, pickOffer, type DesktopUpdateChannel, type FeedOffer } from './update-channel.ts'
+import { pickOffer, type DesktopUpdateChannel, type FeedOffer } from './update-channel.ts'
 
-/** Where the channel choice and the stable feed come from; absent means the packaged feed is used as is. */
+/** The channel choice and the feeds it reads; absent means the packaged feed is used as is. */
 export interface DesktopUpdateChannels {
   channel(): DesktopUpdateChannel
-  mainFeedUrl(): string | undefined
+  /** Feeds for a channel, stable feed first; undefined when the build has no feed to select from. */
+  feedUrls(channel: DesktopUpdateChannel): readonly string[] | undefined
 }
 
 const { autoUpdater } = electronUpdater
@@ -205,15 +206,15 @@ export class DesktopUpdateCoordinator {
    * @returns The version to offer, or undefined when nothing newer is published.
    */
   private async checkChannelFeeds(): Promise<string | undefined> {
-    const mainFeed = this.channels?.mainFeedUrl()
-    if (this.channels === undefined || mainFeed === undefined) {
+    const feeds = this.channels?.feedUrls(this.channels.channel())
+    const [mainFeed] = feeds ?? []
+    if (feeds === undefined || mainFeed === undefined) {
       const result = await this.updater.checkForUpdates()
       if (result === null) throw new Error('desktop update: no check result was returned')
       const version = result.updateInfo.version
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
       return result.isUpdateAvailable && gt(version, this.currentVersion()) ? version : undefined
     }
-    const feeds = feedUrlsForChannel(this.channels.channel(), mainFeed)
     const offers: FeedOffer[] = []
     let failure: unknown
     for (const feedUrl of feeds) {

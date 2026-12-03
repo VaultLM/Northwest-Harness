@@ -28,7 +28,7 @@ import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } fro
 import { formatDesktopMessage, resolveDesktopLocale } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
-import { DesktopUpdateChannelStore, betaFeedUrl, isDesktopUpdateChannel, readFeedUrl } from './update-channel.ts'
+import { DesktopUpdateChannelStore, betaFeedUrl, feedUrlsForChannel, isDesktopUpdateChannel, readFeedUrl } from './update-channel.ts'
 import { serveWebDocument, authenticateWebHost, forwardWebRequest } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
@@ -414,7 +414,13 @@ async function main(): Promise<void> {
       return true
     },
     undefined, undefined, undefined,
-    { channel: () => channelStore.get(), mainFeedUrl },
+    {
+      channel: () => channelStore.get(),
+      feedUrls: (channel) => {
+        const feed = mainFeedUrl()
+        return feed === undefined ? undefined : feedUrlsForChannel(channel, feed)
+      },
+    },
   )
 
   const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
