@@ -67,7 +67,7 @@ Mounted when `DSH_CLIENT_BUILD_PROFILE === 'official'`:
 - `apiKeyEnv: VAULTAI_API_KEY` (resolved from env, `$DSH_HOME/.credentials.yaml`, or `.env`)
 - `headers: { X-VaultAI-Reasoning: preserve }` — instructs `VaultLM-Dashboard` proxy to preserve upstream `delta.reasoning_content` verbatim instead of flattening into `<think>...</think>` inside `delta.content`, so `@earendil-works/pi-ai` cleanly separates `reasoning` and `text` blocks.
 - `cacheRetention: long` + `compat.supportsLongCacheRetention: true` — enables OpenAI prompt cache affinity (`prompt_cache_key`) against Lemonade Server's KV prefix cache.
-- Registered models (`agent-default-model`: `Qwen3.8-27B-Gufo`):
+- Registered models (`agent-default-model`: `qwen3.6-35b-a3b`, the model loaded on the GMKtec box; `Qwen3.8-27B-Gufo` stays registered but is not loaded):
   - `Qwen3.8-27B-Gufo` (Primary — vision + reasoning + tools, `off: none`)
   - `Qwen3.8-27B-GGUF` (Concurrent — vision + reasoning + tools, `off: none`)
   - `qwen3.6-35b-a3b` (Fast MoE — vision + reasoning + tools, `off: none`)

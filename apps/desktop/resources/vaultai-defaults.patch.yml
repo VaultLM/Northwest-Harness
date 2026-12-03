@@ -124,7 +124,7 @@
 - id: agent-default-model
   config:
     provider: vaultai
-    model: Qwen3.8-27B-Gufo
+    model: qwen3.6-35b-a3b
 
 # Remove the preconfigured DeepSeek provider from the Models page. This build
 # ships VaultAI as its only default provider; users can still add their own.
