@@ -91,6 +91,11 @@ export type {
 export interface PiAiProviderProfile {
   /** Credential reference (environment-variable name) resolved per request through `ctx.credentials`. */
   apiKeyEnv?: string
+  /**
+   * Offer browser sign-in (OAuth device grant) against this route's `baseURL`
+   * origin. A stored sign-in is used before `apiKeyEnv`, which stays the fallback.
+   */
+  deviceSignIn?: boolean
   /** Name shown by configuration surfaces; defaults to the route key. */
   displayName?: string
   /**
@@ -327,6 +332,7 @@ const modelOverride: z<PiAiModelOverride> = z.object(modelFields)
 
 const profile = z.object({
   apiKeyEnv: z.string().role('credential-ref'),
+  deviceSignIn: z.boolean(),
   displayName: z.string(),
   api: z.union(supportedProtocols()),
   baseURL: z.string(),

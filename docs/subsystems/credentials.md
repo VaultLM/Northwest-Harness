@@ -122,6 +122,50 @@ async begin(request: AuthorizationRequest): Promise<AuthorizationOutcome>
 
 Source: [`packages/credentials/authorization/src/index.ts`](../../packages/credentials/authorization/src/index.ts)
 
+<a id="ctxauthorizationcontroller--authorizationcontroller"></a>
+
+### `ctx.authorizationController` — `AuthorizationController`
+
+Host service backing the generated `ctx.remote.authorization` namespace.
+
+```ts cordis-catalog
+/**
+ * Read one key's state.
+ * @param key - credential record key, `<scope>/<id>`.
+ * @returns availability, whether a record is stored, and the latest attempt's notice or outcome.
+ * @throws RemoteError when the key is malformed.
+ */
+@Remote async status(key: string): Promise<AuthorizationStatusValue>
+
+/**
+ * Start an attempt in the background and answer once the flow has told the
+ * human what to do (or ended). Starting while an attempt runs answers with
+ * that attempt's state instead of starting a second one.
+ * @param key - credential record key to authorize.
+ * @returns the state after the first instruction, the end, or a bounded wait.
+ * @throws RemoteError when the key is malformed or no flow is registered for it.
+ */
+@Remote async begin(key: string): Promise<AuthorizationStatusValue>
+
+/**
+ * Withdraw the running attempt, if any.
+ * @param key - credential record key.
+ * @returns the state after withdrawal was requested.
+ * @throws RemoteError when the key is malformed.
+ */
+@Remote async cancel(key: string): Promise<AuthorizationStatusValue>
+
+/**
+ * Remove the stored record of a key that has a registered flow.
+ * @param key - credential record key.
+ * @returns the state after removal.
+ * @throws RemoteError when the key is malformed, has no flow, or no credential provider is mounted.
+ */
+@Remote async signOut(key: string): Promise<AuthorizationStatusValue>
+```
+
+Source: [`packages/api/settings-controller/src/authorization.ts`](../../packages/api/settings-controller/src/authorization.ts)
+
 <a id="ctxcredentials--credentialprovider-abstract-seam"></a>
 
 ### `ctx.credentials` — `CredentialProvider` (abstract seam)

@@ -30,8 +30,12 @@
       vaultai:
         displayName: Northwest Harness
         api: openai-completions
-        baseURL: http://vaultai.local/v1
+        baseURL: https://northwest.vaultai.ca/v1
         apiKeyEnv: VAULTAI_API_KEY
+        # Sign in with the browser (Settings, Models) against the gateway's own OAuth
+        # device sign-in. A stored sign-in is used first; the typed key above stays
+        # the fallback.
+        deviceSignIn: true
         headers:
           X-VaultAI-Reasoning: preserve
         cacheRetention: long
@@ -120,7 +124,7 @@
 - id: agent-default-model
   config:
     provider: vaultai
-    model: Qwen3.8-27B-Gufo
+    model: qwen3.6-35b-a3b
 
 # Remove the preconfigured DeepSeek provider from the Models page. This build
 # ships VaultAI as its only default provider; users can still add their own.

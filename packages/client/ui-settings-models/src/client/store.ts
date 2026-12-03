@@ -15,6 +15,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SettingsDescribeFace } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
+import { deviceSignInKey } from './sign-in-key.ts'
 
 /**
  * Any route key walks a dict schema to the same profile node, so the lookup
@@ -86,6 +87,11 @@ export interface ProviderRow {
    * own derivation rule.
    */
   derivedCredential?: CredentialInfo
+  /**
+   * Whether the route offers browser sign-in and a sign-in is stored for it.
+   * Present only for a `deviceSignIn` route, so other rows are unchanged.
+   */
+  signedIn?: boolean
 }
 
 /** Page snapshot. */
@@ -223,6 +229,16 @@ export class ModelsSettingsStore {
       if (response.ok) credentials = response.value
       else credentialError = response.error.message
     }
+    // A route that offers browser sign-in is usable once signed in, with no key
+    // stored: ask the authorization namespace, only for such routes.
+    const signedIn = new Map<string, boolean>()
+    await Promise.all(rows.map(async (row) => {
+      const namespace = namespaces.get(row.entry.settingsNs)
+      if (namespace === undefined || row.entry.settingsPath.length === 0) return
+      if (this.schema.getPath(namespace.value, [...row.entry.settingsPath, 'deviceSignIn']) !== true) return
+      const status = await this.ctx.remote.authorization.status(deviceSignInKey(row.entry.provider))
+      signedIn.set(row.entry.provider, status.ok && status.value.signedIn)
+    }))
     if (generation !== this.generation) return
     this.store.update((s) => {
       s.status = 'ready'
@@ -236,6 +252,7 @@ export class ModelsSettingsStore {
           ...row,
           ...named === undefined ? {} : { credential: named },
           ...derived === undefined ? {} : { derivedCredential: derived },
+          ...signedIn.has(row.entry.provider) ? { signedIn: signedIn.get(row.entry.provider) === true } : {},
         }
       })
       s.namespaces = namespaces
@@ -264,7 +281,7 @@ export class ModelsSettingsStore {
  */
 export function providerUsable(row: ProviderRow): boolean {
   if (!row.entry.active) return false
-  if (row.apiKeyEnv === undefined) return true
+  if (row.signedIn === true || row.apiKeyEnv === undefined) return true
   return row.credential?.configured === true
 }
 

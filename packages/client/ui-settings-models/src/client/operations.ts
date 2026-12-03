@@ -7,7 +7,7 @@
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {
-  CredentialInfo, LlmDiscoveredModel, LlmModelDiscoveryRequest,
+  AuthorizationStatusValue, CredentialInfo, LlmDiscoveredModel, LlmModelDiscoveryRequest,
   SettingsNamespaceView, SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -28,6 +28,13 @@ export type ModelDiscoveryOutcome =
   /** The candidates the provider disclosed, in its own order. */
   | { readonly kind: 'found'; readonly models: readonly LlmDiscoveredModel[] }
   /** The interrogation was refused, with the Host's own diagnostic. */
+  | { readonly kind: 'refused'; readonly message: string }
+
+/** What one sign-in call answered. */
+export type AuthorizationOutcome =
+  /** The key's state after the call. */
+  | { readonly kind: 'status'; readonly status: AuthorizationStatusValue }
+  /** The call was refused, with the Host's own diagnostic. */
   | { readonly kind: 'refused'; readonly message: string }
 
 /** The Host operations the Models page and its cards invoke. */
@@ -71,16 +78,52 @@ export interface ModelsOperations {
    * @returns the candidates, or the refusal.
    */
   discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest): Promise<ModelDiscoveryOutcome>
+  /**
+   * Read a sign-in key's state.
+   * @param key - credential record key of the flow.
+   * @returns the state, or the refusal.
+   */
+  authorizationStatus(key: string): Promise<AuthorizationOutcome>
+  /**
+   * Start a sign-in and wait for its first instruction (a page and a code).
+   * @param key - credential record key of the flow.
+   * @returns the state carrying that instruction, or the refusal.
+   */
+  beginAuthorization(key: string): Promise<AuthorizationOutcome>
+  /**
+   * Withdraw the running sign-in.
+   * @param key - credential record key of the flow.
+   * @returns the state afterwards, or the refusal.
+   */
+  cancelAuthorization(key: string): Promise<AuthorizationOutcome>
+  /**
+   * Remove the stored sign-in.
+   * @param key - credential record key of the flow.
+   * @returns the state afterwards, or the refusal.
+   */
+  signOutAuthorization(key: string): Promise<AuthorizationOutcome>
 }
 
 /**
  * Bind the page's Host operations to the plugin's own Remote namespaces.
- * @param ctx - the page plugin's context, which declares `remote.credentials`,
- * `remote.llm`, and `remote.settings` in its own `inject`.
+ * @param ctx - the page plugin's context, which declares `remote.authorization`,
+ * `remote.credentials`, `remote.llm`, and `remote.settings` in its own `inject`.
  * @returns the callbacks the section and its cards are injected with.
  */
 export function createModelsOperations(ctx: ClientContext): ModelsOperations {
+  const authorization = async (
+    call: () => Promise<{ ok: true; value: AuthorizationStatusValue } | { ok: false; error: { message: string } }>,
+  ): Promise<AuthorizationOutcome> => {
+    const response = await call()
+    return response.ok
+      ? { kind: 'status', status: response.value }
+      : { kind: 'refused', message: response.error.message }
+  }
   return {
+    authorizationStatus: key => authorization(() => ctx.remote.authorization.status(key)),
+    beginAuthorization: key => authorization(() => ctx.remote.authorization.begin(key)),
+    cancelAuthorization: key => authorization(() => ctx.remote.authorization.cancel(key)),
+    signOutAuthorization: key => authorization(() => ctx.remote.authorization.signOut(key)),
     describeCredential: async (ref) => {
       const response = await ctx.remote.credentials.describe([ref])
       return response.ok ? response.value[ref] : undefined

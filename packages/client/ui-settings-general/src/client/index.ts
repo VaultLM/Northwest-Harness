@@ -29,6 +29,7 @@ import type { DesktopUpdateBridge } from './desktop-update-bridge.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection } from './GeneralSection.tsx'
+import { UpdateChannelRow } from './UpdateChannelRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
@@ -181,6 +182,16 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       inject: documentInjected,
     }, SettingsDocumentAction))
+  }
+  const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channel : undefined
+  if (channelBridge !== undefined) {
+    ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+      name: 'settings.general.item',
+      id: 'update-channel',
+      order: 100,
+      locale: NS,
+      inject: () => ({ bridge: channelBridge }),
+    }, UpdateChannelRow))
   }
   ctx.slots.inject('settings.close', () =>
     ctx.slots.register({ name: 'settings.close', locale: NS }, CloseLabel))

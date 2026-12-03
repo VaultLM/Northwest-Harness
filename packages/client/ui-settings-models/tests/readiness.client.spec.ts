@@ -61,6 +61,13 @@ describe('providerUsable', () => {
     expect(providerUsable(otherRow({ credential: undefined }))).toBe(false)
   })
 
+  it('counts a stored browser sign-in as usable without a key', () => {
+    expect(providerUsable(otherRow({ credential: missingCredential, signedIn: true }))).toBe(true)
+    expect(providerUsable(otherRow({ credential: missingCredential, signedIn: false }))).toBe(false)
+    const inactive = { ...otherRow().entry, active: false }
+    expect(providerUsable(otherRow({ credential: missingCredential, signedIn: true, entry: inactive }))).toBe(false)
+  })
+
   it('treats a reference-free registered route as provider-native authentication', () => {
     expect(providerUsable(otherRow({ apiKeyEnv: undefined, credential: undefined }))).toBe(true)
   })
@@ -91,6 +98,11 @@ describe('onboardingReadiness', () => {
     expect(onboardingReadiness(state({
       rows: [row(), otherRow({ credential: missingCredential })],
     }))).toEqual({ kind: 'credential-missing' })
+  })
+
+  it('skips the key prompt when a browser sign-in is stored', () => {
+    expect(onboardingReadiness(state({ rows: [row({ signedIn: true })] }))).toEqual({ kind: 'provider-ready' })
+    expect(onboardingReadiness(state({ rows: [row({ signedIn: false })] }))).toEqual({ kind: 'credential-missing' })
   })
 
   it('accepts file and process-environment credentials without prompting', () => {

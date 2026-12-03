@@ -1,9 +1,9 @@
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -28,6 +28,7 @@ import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } fro
 import { formatDesktopMessage, resolveDesktopLocale } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { DesktopUpdateChannelStore, betaFeedUrl, feedUrlsForChannel, isDesktopUpdateChannel, readFeedUrl } from './update-channel.ts'
 import { serveWebDocument, authenticateWebHost, forwardWebRequest } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
@@ -362,6 +363,11 @@ async function main(): Promise<void> {
     return startup
   }
 
+  const channelStore = new DesktopUpdateChannelStore(join(dirname(paths.profile), 'desktop-update'), app.getVersion())
+  const mainFeedUrl = (): string | undefined => {
+    try { return readFeedUrl(readFileSync(join(process.resourcesPath, 'app-update.yml'), 'utf8')) }
+    catch (error) { void error; return undefined }
+  }
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
     async () => {
@@ -406,6 +412,14 @@ async function main(): Promise<void> {
         requireCleanStop = false
       }
       return true
+    },
+    undefined, undefined, undefined,
+    {
+      channel: () => channelStore.get(),
+      feedUrls: (channel) => {
+        const feed = mainFeedUrl()
+        return feed === undefined ? undefined : feedUrlsForChannel(channel, feed)
+      },
     },
   )
 
@@ -485,6 +499,18 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
     await openUpdatePrompt()
+  })
+
+  ipcMain.handle(DESKTOP_IPC.updatesChannelGet, (event) => {
+    assertProductSender(event)
+    const feed = mainFeedUrl()
+    return { channel: channelStore.get(), available: updatesEnabled && feed !== undefined && betaFeedUrl(feed) !== undefined }
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesChannelSet, async (event, channel: unknown) => {
+    assertProductSender(event)
+    if (!isDesktopUpdateChannel(channel)) throw new Error('dsh desktop: unknown update channel')
+    channelStore.set(channel)
+    await updateSchedule.check(true)
   })
 
   let promptOperation: Promise<void> | undefined

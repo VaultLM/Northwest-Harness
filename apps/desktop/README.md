@@ -269,6 +269,21 @@ If task teardown fails after confirmed Host exit, installation is refused and th
 
 Confirmed Host exit without successful task teardown displays localized recovery guidance in both ordinary and mandatory update dialogs. A typed preparation cause selects that guidance in each locale; changing translated wording cannot reclassify the failure. “View technical details” is collapsed by default and exposes only exit status, signal, shutdown acknowledgement, and deadline facts, not plugin stderr. Expanding it neither retries nor authorizes installation.
 
+### Update channels
+
+Every installation follows one per-user channel, saved in `desktop-update/update-channel.json` beside the profile directory and changed in Settings, General, **Update channel** (Stable or Early access). A fresh installation starts on the channel of its own version: a `-beta.N` build starts on Early access, everything else on Stable. The control appears only when the build uses a GitHub `releases/latest/download/` feed.
+
+| Channel | Name in the app | Version | Published as | Feed read by the app |
+| --- | --- | --- | --- | --- |
+| `main` | Stable (default) | `X.Y.Z` | Non-prerelease GitHub release `vX.Y.Z`, marked Latest | `releases/latest/download/nightly.yml` |
+| `beta` | Early access | `X.Y.Z-beta.N` | Rolling pre-release with the fixed tag `beta-channel`, never Latest | the stable feed and `releases/download/beta-channel/nightly.yml` |
+
+Stable users read only the stable feed, and GitHub never serves a pre-release from `latest`, so they never see a beta. Early access users read both feeds and take the highest version newer than the installed one, so a stable release that supersedes their beta reaches them too. An update is never a downgrade: choosing Stable while running a beta keeps the beta until a newer stable version exists. Semantic version ordering places `0.1.6-alpha.2.*` below `0.1.6-beta.1`, which is below `0.1.6`, so installed alpha builds keep updating. Each feed's installer sits in the same release as its `nightly.yml` because the feed names the installer relative to its own URL. A missing beta feed, before the first beta exists, is ignored; a failing stable feed with no answer from the beta feed is reported as a failed check.
+
+`pnpm --dir apps/desktop run release:northwest -- --channel <main|beta> --version <version>` validates the version for the channel, writes the self-hosted settings and version into `.env.windows`, builds with `pnpm run package:desktop:win:x64:unsigned` in PowerShell, then prints the installer, its blockmap if present, the feed, and the exact `gh` commands. It publishes nothing unless `--publish` is added; `--publish` uploads the installer before `nightly.yml`, uses `--latest` only for `main`, and creates the `beta-channel` release with `--prerelease --latest=false` when it is absent. `--skip-build` reuses artifacts already in `.desktop-build/targets/win-x64/unsigned-artifacts/`. The `--repo` option defaults to `VaultLM/Northwest-Harness`.
+
+`pnpm --dir apps/desktop run test:updates:channels` runs the built coordinator and the real `electron-updater` against two loopback feeds in plain Node, through an `electron` stand-in and Node HTTP, and checks that Stable ignores a beta, Early access takes a newer beta or a newer stable release, a beta never downgrades, and a missing beta feed is tolerated. It downloads from the winning feed and installs nothing.
+
 ### Mandatory update policy
 
 The [mandatory client decision](../../.agents/notes/implemented/feature/2026-09-11-desktop-mandatory-update-client.md) owns policy polling and the blocking window. Packaging reads `.env.windows` or `.env.macos`: `DSH_DESKTOP_AUTO_UPDATE_ENV=test` (the default) selects `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`; `production` selects `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`. Templates use `https://harness-test.deepseek.com` and `https://harness.deepseek.com`, respectively. The selected origin is required before preparation or signing, including unsigned and preparation-only builds; the unselected origin is optional. These settings never fall back to the parent environment or the other deployment. Packaging embeds the selected policy with the application ID; packaged applications ignore runtime overrides.

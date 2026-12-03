@@ -9,6 +9,8 @@ export const DESKTOP_IPC = {
   directoryPick: 'dsh-desktop:directory-pick',
   updatesStatus: 'dsh-desktop:updates-status',
   updatesOpen: 'dsh-desktop:updates-open',
+  updatesChannelGet: 'dsh-desktop:updates-channel-get',
+  updatesChannelSet: 'dsh-desktop:updates-channel-set',
   updatesPresentation: 'dsh-desktop:updates-presentation',
   nativeThemeSet: 'dsh-desktop:native-theme-set',
   windowsAppearance: 'dsh-desktop:windows-appearance',
@@ -50,12 +52,22 @@ export interface DesktopUpdatePresentation {
   readonly failure?: DesktopUpdateFailureKind
 }
 
+/** Per-user update channel and whether this build can offer a choice. */
+export interface DesktopUpdateChannelChoice {
+  readonly channel: 'main' | 'beta'
+  readonly available: boolean
+}
+
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
   readonly protocolVersion: 1
   readonly updates: {
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>
+    channel: {
+      get(): Promise<DesktopUpdateChannelChoice>
+      set(channel: 'main' | 'beta'): Promise<void>
+    }
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
   }
 }

@@ -6,6 +6,7 @@ import { parseDesktopRelease } from '../src/release.ts'
 import type { DesktopUpdateState } from '../src/ipc.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { zh } from '../src/locale.ts'
+import { feedUrlsForChannel } from '../src/update-channel.ts'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('electron-updater', () => ({
@@ -220,5 +221,59 @@ describe('desktop update coordinator', () => {
     await pending
     expect(f.states).toEqual([])
     expect(f.events.listenerCount('download-progress')).toBe(0)
+  })
+})
+
+describe('desktop update coordinator channels', () => {
+  const MAIN = 'https://github.com/VaultLM/Northwest-Harness/releases/latest/download/'
+  const BETA = 'https://github.com/VaultLM/Northwest-Harness/releases/download/beta-channel/'
+
+  function channelFixture(channel: 'main' | 'beta', installed: string, feeds: Record<string, string | Error>) {
+    let feed = ''
+    const checked: string[] = []
+    const setFeedURL = vi.fn((options: { url: string }) => { feed = options.url })
+    const checkForUpdates = vi.fn(async () => {
+      checked.push(feed)
+      const answer = feeds[feed]
+      if (answer === undefined || answer instanceof Error) throw answer ?? new Error('404')
+      return { isUpdateAvailable: true, updateInfo: { version: answer } }
+    })
+    const updater = Object.assign(new EventEmitter(), { setFeedURL, checkForUpdates }) as unknown as AppUpdater
+    const coordinator = new DesktopUpdateCoordinator(state => state, async () => true, updater, () => true,
+      () => installed, { channel: () => channel, feedUrls: c => feedUrlsForChannel(c, MAIN) })
+    coordinators.push(coordinator)
+    return { coordinator, checked, lastFeed: () => feed }
+  }
+
+  it('keeps a main user off betas by reading only the main feed', async () => {
+    const f = channelFixture('main', '0.2.0', { [MAIN]: '0.2.0', [BETA]: '0.3.0-beta.1' })
+    expect(await f.coordinator.check()).toEqual({ phase: 'idle' })
+    expect(f.checked).toEqual([MAIN])
+  })
+
+  it('offers a beta user the newer beta', async () => {
+    const f = channelFixture('beta', '0.2.0-beta.1', { [MAIN]: '0.1.9', [BETA]: '0.2.0-beta.2' })
+    expect(await f.coordinator.check()).toEqual({ phase: 'available', version: '0.2.0-beta.2' })
+    expect(f.lastFeed()).toBe(BETA)
+  })
+
+  it('offers a beta user a newer main and leaves the updater on the main feed', async () => {
+    const f = channelFixture('beta', '0.2.0-beta.1', { [MAIN]: '0.2.0', [BETA]: '0.2.0-beta.2' })
+    expect(await f.coordinator.check()).toEqual({ phase: 'available', version: '0.2.0' })
+    expect(f.checked).toEqual([MAIN, BETA, MAIN])
+    expect(f.lastFeed()).toBe(MAIN)
+  })
+
+  it('never downgrades a beta user to an older main, and tolerates a missing beta feed', async () => {
+    const f = channelFixture('beta', '0.3.0-beta.1', { [MAIN]: '0.2.0', [BETA]: new Error('404') })
+    expect(await f.coordinator.check()).toEqual({ phase: 'idle' })
+    const g = channelFixture('beta', '0.1.6-alpha.2.1', { [MAIN]: '0.1.6', [BETA]: new Error('404') })
+    expect(await g.coordinator.check()).toEqual({ phase: 'available', version: '0.1.6' })
+    expect(g.lastFeed()).toBe(MAIN)
+  })
+
+  it('reports a failed check when the main feed fails and nothing else answers', async () => {
+    const f = channelFixture('beta', '0.2.0', { [MAIN]: new Error('offline'), [BETA]: new Error('404') })
+    expect(await f.coordinator.check(true)).toMatchObject({ phase: 'error', failedOperation: 'check' })
   })
 })

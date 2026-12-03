@@ -12,6 +12,14 @@ Open **Settings → Models**. The DeepSeek card exposes one API-key field; enter
 
 Keys are write-only. The page receives a redacted descriptor after saving, never the literal secret. The key is stored in `$DSH_HOME/.credentials.yaml`, while settings retain only its credential reference.
 
+## Sign in to the Northwest Harness gateway
+
+The first-party **Northwest Harness** provider signs in with your browser instead of a typed key. In **Settings → Models**, open the provider and choose **Sign in**. The system browser opens the gateway's approval page, and the card shows a short sign-in code to compare with the one on that page. Approve it there and the card changes to **Signed in**. If the browser does not open, choose **Open the approval page**; choose **Cancel sign-in** to stop waiting.
+
+The harness stores a long-running credential in `$DSH_HOME/.credentials.yaml` (scope `llm-pi-ai-device`) and renews it in the background, so you do not sign in again. It never sends that credential to a host other than the provider's own origin. If the gateway revokes the session, the next request asks you to sign in again. **Sign out** deletes the stored credential.
+
+The first-run **Add an API key** prompt does not appear once you are signed in. A typed API key remains a fallback: when you are not signed in, the provider uses the key you entered. The browser sign-in follows the RFC 8628 device authorization grant, with endpoints `/oauth/device_authorization` and `/oauth/token` on the origin of the provider's base URL. A custom provider opts in with `deviceSignIn: true` in `$DSH_HOME/settings.yaml`.
+
 ## Add a built-in provider
 
 Choose **Add provider** and pick a provider dsh ships with; the list shows provider ids such as `anthropic`, `openai`, `moonshotai` for Kimi, or `zai` for GLM. Enter its API key and save. The installed catalog supplies the endpoint, protocol, and model list.

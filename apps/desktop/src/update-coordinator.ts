@@ -8,6 +8,14 @@ import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
 import { DesktopUpdateHttpExecutor } from './update-http-executor.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
+import { pickOffer, type DesktopUpdateChannel, type FeedOffer } from './update-channel.ts'
+
+/** The channel choice and the feeds it reads; absent means the packaged feed is used as is. */
+export interface DesktopUpdateChannels {
+  channel(): DesktopUpdateChannel
+  /** Feeds for a channel, stable feed first; undefined when the build has no feed to select from. */
+  feedUrls(channel: DesktopUpdateChannel): readonly string[] | undefined
+}
 
 const { autoUpdater } = electronUpdater
 
@@ -45,6 +53,7 @@ export class DesktopUpdateCoordinator {
    * @param updater - Process-owned Electron updater, replaceable at the network/platform test boundary.
    * @param enabled - Whether this process has a packaged update source.
    * @param currentVersion - Actual installed application version.
+   * @param channels - Optional channel choice; selects which feeds each check reads.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -52,6 +61,7 @@ export class DesktopUpdateCoordinator {
     private readonly updater: AppUpdater = autoUpdater,
     private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
     private readonly currentVersion: () => string = () => app.getVersion(),
+    private readonly channels?: DesktopUpdateChannels,
   ) {
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
@@ -182,14 +192,53 @@ export class DesktopUpdateCoordinator {
     try {
       this.assertLive()
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
+      const version = await this.checkChannelFeeds()
+      this.candidate = version
+      return this.setState(version === undefined ? { phase: 'idle' } : { phase: 'available', version })
+    } catch (error) {
+      return this.failure(error, 'check')
+    }
+  }
+
+  /**
+   * Check every feed the chosen channel reads and leave the updater pointed at the winning one,
+   * because the download uses the feed of the latest check.
+   * @returns The version to offer, or undefined when nothing newer is published.
+   */
+  private async checkChannelFeeds(): Promise<string | undefined> {
+    const feeds = this.channels?.feedUrls(this.channels.channel())
+    const [mainFeed] = feeds ?? []
+    if (feeds === undefined || mainFeed === undefined) {
       const result = await this.updater.checkForUpdates()
       if (result === null) throw new Error('desktop update: no check result was returned')
       const version = result.updateInfo.version
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
-      this.candidate = result.isUpdateAvailable && gt(version, this.currentVersion()) ? version : undefined
-      return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
-    } catch (error) {
-      return this.failure(error, 'check')
+      return result.isUpdateAvailable && gt(version, this.currentVersion()) ? version : undefined
     }
+    const offers: FeedOffer[] = []
+    let failure: Error | undefined
+    for (const feedUrl of feeds) {
+      try {
+        const result = await this.checkFeed(feedUrl)
+        if (result !== undefined) offers.push({ feedUrl, version: result })
+      } catch (error) {
+        // The beta feed does not exist until the first beta is published; only total failure is an error.
+        if (feedUrl === mainFeed || feeds.length === 1) failure = error instanceof Error ? error : new Error(String(error))
+      }
+    }
+    if (offers.length === 0 && failure !== undefined) throw failure
+    const winner = pickOffer(offers, this.currentVersion())
+    if (winner === undefined) return undefined
+    if (feeds.length > 1 && winner.feedUrl !== feeds[feeds.length - 1]) await this.checkFeed(winner.feedUrl)
+    return winner.version
+  }
+
+  private async checkFeed(feedUrl: string): Promise<string | undefined> {
+    this.updater.setFeedURL({ provider: 'generic', url: feedUrl, channel: 'nightly' })
+    const result = await this.updater.checkForUpdates()
+    if (result === null) throw new Error('desktop update: no check result was returned')
+    const version = result.updateInfo.version
+    if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
+    return version
   }
 }
